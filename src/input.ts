@@ -7,6 +7,8 @@ export type Key =
   | { kind: 'erase' }
   | { kind: 'move'; step: number }
   | { kind: 'enter' }
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'mouse' }
   | { kind: 'other' }
 
 const ERASE_KEYS = new Set(['\x7f', '\b'])
@@ -23,9 +25,22 @@ const ARROW_STEPS = new Map([
 ])
 const ESCAPE_SEQUENCE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|O[@-~])?/y
 const INCOMPLETE_ESCAPE = /\x1b(?:\[[0-?]*[ -/]*|O)?$/
+const SGR_MOUSE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/
+const LEFT_BUTTON_MASK = 0x63
 const PRINTABLE = /^\P{C}$/u
 
 function keyOf(sequence: string): Key {
+  const mouse = SGR_MOUSE.exec(sequence)
+  if (mouse !== null) {
+    const button = Number(mouse[1])
+    const col = Number(mouse[2])
+    const row = Number(mouse[3])
+    if (mouse[4] === 'M' && (button & LEFT_BUTTON_MASK) === 0) {
+      return { kind: 'click', x: Math.max(0, col - 1), y: Math.max(0, row - 1) }
+    }
+    return { kind: 'mouse' }
+  }
+
   const step = ARROW_STEPS.get(sequence)
 
   if (step !== undefined) return { kind: 'move', step }

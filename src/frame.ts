@@ -1,4 +1,5 @@
 import { fit, textWidth } from './cells.ts'
+import { disintegrateLine, lavaAt, type Disintegrate } from './disintegrate.ts'
 import { rainbow, type Rgb } from './rainbow.ts'
 import { PULSE_MS, shade, waveAt } from './wave.ts'
 
@@ -16,6 +17,7 @@ export type FrameInput = {
   totalMs: number
   typed: string
   pulseAgeMs: number | undefined
+  disintegrate?: Disintegrate | undefined
 }
 
 const BUSY_FRAMES = ['◐', '◓', '◑', '◒']
@@ -152,13 +154,30 @@ function hiddenText(above: number, below: number): string {
   return below === 0 ? `+${above} above` : `+${above} above, +${below} below`
 }
 
-function bodyLines(input: FrameInput, width: number): string[] {
-  const capacity = Math.max(0, input.height - CHROME_LINES)
-  const overflow = capacity > 0 && input.rows.length > capacity
+export type RowLayout = { width: number; height: number; rowCount: number; selectedIndex: number }
+
+function visibleWindow(rowCount: number, selectedIndex: number, height: number): { capacity: number; start: number; count: number; overflow: boolean } {
+  const capacity = Math.max(0, height - CHROME_LINES)
+  const overflow = capacity > 0 && rowCount > capacity
   const visible = overflow ? capacity - 1 : capacity
+  const start = Math.max(0, Math.min(selectedIndex - visible + 1, rowCount - visible))
+
+  return { capacity, start, count: Math.max(0, Math.min(visible, rowCount - start)), overflow }
+}
+
+export function rowIndexAt(layout: RowLayout, x: number, y: number): number | undefined {
+  if (x < 1 || x >= layout.width - 1) return undefined
+  const { start, count } = visibleWindow(layout.rowCount, layout.selectedIndex, layout.height)
+  const offset = y - 1
+
+  if (offset < 0 || offset >= count) return undefined
+  return start + offset
+}
+
+function bodyLines(input: FrameInput, width: number): string[] {
   const selected = input.rows.findIndex(row => row.isSelected)
-  const start = Math.max(0, Math.min(selected - visible + 1, input.rows.length - visible))
-  const shown = input.rows.slice(start, start + visible)
+  const { capacity, start, count, overflow } = visibleWindow(input.rows.length, selected, input.height)
+  const shown = input.rows.slice(start, start + count)
   const columns = rowColumns(input.rows)
   const lines = shown.map(row => rowText(row, columns, width))
 
@@ -173,8 +192,12 @@ export function renderFrame(input: FrameInput): string[] {
   const pad = ' '.repeat(PADDING)
   const body = bodyLines(input, inner).map((line, i) => `${side(0, i + 1, input)}${pad}${line}${pad}${side(input.width - 1, i + 1, input)}`)
   const lines = [borderLine(0, input), ...body, borderLine(input.height - 1, input)]
-  const { pulseAgeMs } = input
+  const { disintegrate, pulseAgeMs } = input
 
+  if (disintegrate !== undefined) {
+    const size = { width: input.width, height: input.height }
+    return lines.map((line, y) => disintegrateLine(line, x => lavaAt(disintegrate, size, x, y)))
+  }
   if (pulseAgeMs === undefined || pulseAgeMs >= PULSE_MS) return lines
   const pulse = { x: 1 + PADDING + footerCursorX(input, inner), y: input.height - 2, ageMs: pulseAgeMs }
   return lines.map((line, y) => shade(line, x => waveAt(pulse, x, y)))

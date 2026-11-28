@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { fit, textWidth } from '../src/cells.ts'
-import { markOf, meterBar, perimeterIndex, renderFrame, type FrameInput } from '../src/frame.ts'
+import { markOf, meterBar, perimeterIndex, renderFrame, rowIndexAt, type FrameInput } from '../src/frame.ts'
 import { isAcknowledged, isMistyped, parseKeys, typedAfter } from '../src/input.ts'
 import { rainbow } from '../src/rainbow.ts'
 import { PULSE_MS, shade, waveAt } from '../src/wave.ts'
@@ -233,4 +233,16 @@ test('every reset code ends the line background', () => {
     const shaded = shade(`\x1b[48;2;9;9;9ma${reset}b`, () => undefined)
     assert.deepEqual(backgrounds(shaded), ['9;9;9', undefined], JSON.stringify(reset))
   }
+})
+
+test('rowIndexAt maps visible rows including scrolled offsets and excludes chrome', () => {
+  const layout = { width: 40, height: 7, rowCount: 5, selectedIndex: 3 }
+
+  assert.equal(rowIndexAt(layout, 10, 0), undefined)
+  assert.equal(rowIndexAt(layout, 0, 1), undefined)
+  assert.equal(rowIndexAt(layout, 39, 1), undefined)
+  assert.equal(rowIndexAt(layout, 10, 1), 2)
+  assert.equal(rowIndexAt(layout, 10, 2), 3)
+  assert.equal(rowIndexAt(layout, 10, 3), undefined)
+  assert.equal(rowIndexAt(layout, 10, 5), undefined)
 })
