@@ -83,3 +83,21 @@ test('the key reader joins a split arrow and flushes a lone Esc after the wait',
 test('enter on a selection whose window closed does nothing', () => {
   assert.deepEqual(press('\r', { typed: '', selectedId: '@9' }), { state: start, action: undefined })
 })
+
+test('SGR left click parses to zero-based click coordinates and other mouse events are ignored', () => {
+  assert.deepEqual(parseKeys('\x1b[<0;12;3M'), [{ kind: 'click', x: 11, y: 2 }])
+  assert.deepEqual(parseKeys('\x1b[<0;12;3m'), [{ kind: 'mouse' }])
+  assert.deepEqual(parseKeys('\x1b[<2;12;3M'), [{ kind: 'mouse' }])
+  assert.deepEqual(parseKeys('\x1b[<64;12;3M'), [{ kind: 'mouse' }])
+  assert.deepEqual(parseKeys('\x1b[<32;12;3M'), [{ kind: 'mouse' }])
+  assert.deepEqual(press('\x1b[<0;12;3M\x1b[<0;12;3m'), { state: start, action: undefined })
+})
+
+test('keyReader joins split SGR mouse sequences', () => {
+  const pressed: string[] = []
+  const read = keyReader(data => void pressed.push(data), 50)
+
+  read('\x1b[<0;12;')
+  read('3M')
+  assert.deepEqual(pressed, ['', '\x1b[<0;12;3M'])
+})
